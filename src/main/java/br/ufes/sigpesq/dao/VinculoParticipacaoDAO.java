@@ -15,7 +15,7 @@ public class VinculoParticipacaoDAO {
 
     /**
      * Lista os vinculos (RF-06). Se codigoProjeto for informado, mostra so os
-     * participantes daquele projeto (UC-09).
+     * participantes daquele projeto (UC-09). Ignorando cadastros inativados (RF-24).
      */
     public List<VinculoParticipacao> listar(String codigoProjeto) {
         String sql = "SELECT v.id_vinculo, v.id_participante, v.codigo_projeto, v.funcao, "
@@ -23,7 +23,8 @@ public class VinculoParticipacaoDAO {
                    + "FROM vinculo_participacao v "
                    + "JOIN participante pt ON pt.id_participante = v.id_participante "
                    + "JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto "
-                   + (codigoProjeto != null ? "WHERE v.codigo_projeto = ? " : "")
+                   + "WHERE pt.ativo = TRUE AND p.ativo = TRUE "
+                   + (codigoProjeto != null ? "AND v.codigo_projeto = ? " : "")
                    + "ORDER BY v.codigo_projeto, v.data_entrada";
         List<VinculoParticipacao> lista = new ArrayList<>();
         try (Connection con = DatabaseConnection.getConnection();
@@ -53,18 +54,28 @@ public class VinculoParticipacaoDAO {
 
     /** Vincula um participante a um projeto (RF-04). RN-17, RN-19 e RN-01 sao checadas pelo banco. */
     public void inserir(VinculoParticipacao v) {
+        String sqlAtivo = "SELECT ativo FROM participante WHERE id_participante = ?";
         String sql = "INSERT INTO vinculo_participacao "
                    + "(id_participante, codigo_projeto, funcao, data_entrada, data_saida) VALUES (?, ?, ?, ?, ?)";
-        try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, v.getIdParticipante());
-            ps.setString(2, v.getCodigoProjeto());
-            ps.setString(3, v.getFuncao());
-            ps.setDate(4, Date.valueOf(v.getDataEntrada()));
-            ps.setDate(5, v.getDataSaida() != null ? Date.valueOf(v.getDataSaida()) : null);
-            ps.executeUpdate();
-            try (ResultSet chave = ps.getGeneratedKeys()) {
-                if (chave.next()) v.setIdVinculo(chave.getInt(1));
+        try (Connection con = DatabaseConnection.getConnection()) {
+            try (PreparedStatement psCheck = con.prepareStatement(sqlAtivo)) {
+                psCheck.setInt(1, v.getIdParticipante());
+                try (ResultSet rs = psCheck.executeQuery()) {
+                    if (rs.next() && !rs.getBoolean("ativo")) {
+                        throw new IllegalArgumentException("RF-24: Não é possível vincular um participante inativo.");
+                    }
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
+                ps.setInt(1, v.getIdParticipante());
+                ps.setString(2, v.getCodigoProjeto());
+                ps.setString(3, v.getFuncao());
+                ps.setDate(4, Date.valueOf(v.getDataEntrada()));
+                ps.setDate(5, v.getDataSaida() != null ? Date.valueOf(v.getDataSaida()) : null);
+                ps.executeUpdate();
+                try (ResultSet chave = ps.getGeneratedKeys()) {
+                    if (chave.next()) v.setIdVinculo(chave.getInt(1));
+                }
             }
         } catch (SQLException e) {
             throw ErrosBanco.traduzir(e,

@@ -23,7 +23,10 @@ public class RelatorioDAO {
             + "(SELECT COUNT(*) FROM projeto_pesquisa WHERE ativo = TRUE AND situacao = 'Em andamento') AS projetosEmAndamento, "
             + "(SELECT COUNT(*) FROM projeto_pesquisa WHERE ativo = TRUE) AS projetos, "
             + "(SELECT COUNT(*) FROM participante WHERE ativo = TRUE) AS participantes, "
-            + "(SELECT COUNT(*) FROM vinculo_participacao WHERE data_saida IS NULL) AS vinculosAtivos, "
+            + "(SELECT COUNT(*) FROM vinculo_participacao v "
+            + " JOIN participante pt ON pt.id_participante = v.id_participante "
+            + " JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto "
+            + " WHERE v.data_saida IS NULL AND pt.ativo = TRUE AND p.ativo = TRUE) AS vinculosAtivos, "
             + "(SELECT COUNT(*) FROM producao_cientifica) AS producoes, "
             + "(SELECT COALESCE(SUM(valor_total), 0) FROM financiamento WHERE ativo = TRUE) AS totalFinanciado, "
             + "(SELECT COALESCE(SUM(valor_destinado), 0) FROM alocacao_financiamento) AS totalAlocado";
@@ -61,8 +64,10 @@ public class RelatorioDAO {
     public List<Map<String, Object>> participantesEmVariosProjetos() {
         String sql = "SELECT pt.nome, pt.tipo, COUNT(DISTINCT v.codigo_projeto) AS qtdProjetos, "
                    + "GROUP_CONCAT(DISTINCT v.codigo_projeto ORDER BY v.codigo_projeto SEPARATOR ', ') AS projetos "
-                   + "FROM vinculo_participacao v JOIN participante pt ON pt.id_participante = v.id_participante "
-                   + "WHERE v.data_saida IS NULL "
+                   + "FROM vinculo_participacao v "
+                   + "JOIN participante pt ON pt.id_participante = v.id_participante "
+                   + "JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto "
+                   + "WHERE v.data_saida IS NULL AND pt.ativo = TRUE AND p.ativo = TRUE "
                    + "GROUP BY pt.id_participante, pt.nome, pt.tipo "
                    + "HAVING COUNT(DISTINCT v.codigo_projeto) > 1 ORDER BY qtdProjetos DESC, pt.nome";
         return consultar(sql);

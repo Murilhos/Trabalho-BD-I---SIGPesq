@@ -351,6 +351,7 @@ const PAGINAS = {
     vazio: 'Nenhuma produção encontrada.',
     filtros: [
       { chave: 'projeto', rotulo: 'Todos os projetos', opcoes: opProjetos },
+      { chave: 'idTipoProducao', rotulo: 'Todos os tipos', opcoes: opTipos, local: true },
       { chave: 'ano', rotulo: 'Todos os anos', opcoes: async () => anos() },
     ],
     colunas: [
@@ -523,7 +524,7 @@ async function renderLista(pagina, conteudo) {
     if (!f.local || !estado[f.chave]) continue;
     registros = registros.filter((r) => {
       if (f.chave === 'status') return estado.status === 'Ativo' ? !r.dataSaida : !!r.dataSaida;
-      return r[f.chave] === estado[f.chave];
+      return String(r[f.chave]) === String(estado[f.chave]);
     });
   }
 
@@ -659,7 +660,8 @@ ORDER BY total DESC;`,
     sql: `SELECT pt.nome, COUNT(DISTINCT v.codigo_projeto) AS qtd_projetos
 FROM vinculo_participacao v
 JOIN participante pt ON pt.id_participante = v.id_participante
-WHERE v.data_saida IS NULL
+JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto
+WHERE v.data_saida IS NULL AND pt.ativo = TRUE AND p.ativo = TRUE
 GROUP BY pt.id_participante, pt.nome
 HAVING COUNT(DISTINCT v.codigo_projeto) > 1;`,
     colunas: [['Participante', 'nome'], ['Tipo', 'tipo', selo], ['Projetos ativos', 'qtdProjetos', null, 'num'], ['Quais', 'projetos']],
