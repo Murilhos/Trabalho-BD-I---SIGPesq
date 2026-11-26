@@ -10,6 +10,8 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class VinculoParticipacaoDAO {
 
@@ -96,5 +98,53 @@ public class VinculoParticipacaoDAO {
         } catch (SQLException e) {
             throw ErrosBanco.traduzir(e, "Erro ao encerrar vínculo.");
         }
+    }
+
+    /**
+     * Lista todos os projetos (ativos e historico) ligados a um participante,
+     * combinando vinculo_participacao e coordenacao direta em projeto_pesquisa.
+     */
+    public List<Map<String, Object>> listarProjetosDoParticipante(int idParticipante) {
+        String sql =
+            "SELECT p.codigo, p.titulo, p.situacao, v.funcao, v.data_entrada, v.data_saida "
+          + "FROM vinculo_participacao v "
+          + "JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto "
+          + "WHERE v.id_participante = ? AND p.ativo = TRUE "
+          + "UNION ALL "
+          + "SELECT p.codigo, p.titulo, p.situacao, 'Coordenador' AS funcao, p.data_inicio AS data_entrada, "
+          + "       CASE WHEN p.situacao = 'Em andamento' THEN NULL ELSE p.data_termino END AS data_saida "
+          + "FROM projeto_pesquisa p "
+          + "WHERE p.id_coordenador = ? AND p.ativo = TRUE "
+          + "  AND NOT EXISTS ( "
+          + "      SELECT 1 FROM vinculo_participacao v2 "
+          + "      WHERE v2.codigo_projeto = p.codigo "
+          + "        AND v2.id_participante = p.id_coordenador "
+          + "        AND v2.funcao = 'Coordenador' "
+          + "  ) "
+          + "ORDER BY (data_saida IS NOT NULL), situacao, codigo";
+
+        List<Map<String, Object>> lista = new ArrayList<>();
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idParticipante);
+            ps.setInt(2, idParticipante);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("codigo", rs.getString("codigo"));
+                    item.put("titulo", rs.getString("titulo"));
+                    item.put("situacao", rs.getString("situacao"));
+                    item.put("funcao", rs.getString("funcao"));
+                    Date entrada = rs.getDate("data_entrada");
+                    Date saida = rs.getDate("data_saida");
+                    item.put("dataEntrada", entrada != null ? entrada.toLocalDate() : null);
+                    item.put("dataSaida", saida != null ? saida.toLocalDate() : null);
+                    lista.add(item);
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Erro ao listar projetos do participante", e);
+        }
+        return lista;
     }
 }

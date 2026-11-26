@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,25 +35,35 @@ public class ParticipanteDAO {
     }
 
     /**
-     * Lista os participantes ativos (RF-03).
+     * Lista participantes filtrando por status (true = ativos, false = inativos).
      * O CPF sai mascarado (***.222.333-**) para proteger o dado pessoal (RNF-03 / LGPD).
+     * Traz a maior data_saida registrada em vinculo_participacao (Opcao A - sem alterar o schema).
      */
-    public List<Participante> listar() {
-        String sql = "SELECT id_participante, tipo, nome, cpf, email_institucional, ativo "
-                   + "FROM participante WHERE ativo = TRUE ORDER BY nome";
+    public List<Participante> listar(boolean apenasAtivos) {
+        String sql = "SELECT pt.id_participante, pt.tipo, pt.nome, pt.cpf, pt.email_institucional, pt.ativo, "
+                   + "MAX(v.data_saida) AS data_encerramento "
+                   + "FROM participante pt "
+                   + "LEFT JOIN vinculo_participacao v ON v.id_participante = pt.id_participante "
+                   + "WHERE pt.ativo = ? "
+                   + "GROUP BY pt.id_participante, pt.tipo, pt.nome, pt.cpf, pt.email_institucional, pt.ativo "
+                   + "ORDER BY pt.nome";
         List<Participante> lista = new ArrayList<>();
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                Participante p = new Participante();
-                p.setIdParticipante(rs.getInt("id_participante"));
-                p.setTipo(rs.getString("tipo"));
-                p.setNome(rs.getString("nome"));
-                p.setCpf(mascararCpf(rs.getString("cpf")));
-                p.setEmailInstitucional(rs.getString("email_institucional"));
-                p.setAtivo(rs.getBoolean("ativo"));
-                lista.add(p);
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setBoolean(1, apenasAtivos);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Participante p = new Participante();
+                    p.setIdParticipante(rs.getInt("id_participante"));
+                    p.setTipo(rs.getString("tipo"));
+                    p.setNome(rs.getString("nome"));
+                    p.setCpf(mascararCpf(rs.getString("cpf")));
+                    p.setEmailInstitucional(rs.getString("email_institucional"));
+                    p.setAtivo(rs.getBoolean("ativo"));
+                    Date enc = rs.getDate("data_encerramento");
+                    p.setDataEncerramento(enc != null ? enc.toLocalDate() : null);
+                    lista.add(p);
+                }
             }
         } catch (SQLException e) {
             throw new RuntimeException("Erro ao listar participantes", e);
@@ -81,15 +93,66 @@ public class ParticipanteDAO {
         p.setCpf(mascararCpf(p.getCpf()));
     }
 
-    /** Exclusao logica (RF-24): o registro continua no banco para preservar o historico. */
-    public void inativar(int idParticipante) {
-        String sql = "UPDATE participante SET ativo = FALSE WHERE id_participante = ?";
+    /**
+     * Encerra o participante em uma unica TRANSACAO ACID (RF-24 / RN-20):
+     * 1) Marca participante como inativo (ativo = FALSE);
+     * 2) Encerra vinculos ativos dele e das equipes de projetos em andamento que ele coordena;
+     * 3) Altera a situacao desses projetos em andamento para 'Cancelado'.
+     * OBS: Exclusao logica (RF-24): o registro continua no banco para preservar o historico. 
+     */
+    public void inativar(int idParticipante, LocalDate dataEncerramento) {
+        String sqlInativar = "UPDATE participante SET ativo = FALSE WHERE id_participante = ? AND ativo = TRUE";
+        // Garante respeito simultaneo a RN-11 (data_saida > data_entrada) e RN-17 (data_saida <= data_termino)
+        String sqlEncerrarVinculos =
+            "UPDATE vinculo_participacao v "
+          + "JOIN projeto_pesquisa p ON p.codigo = v.codigo_projeto "
+          + "SET v.data_saida = LEAST(GREATEST(?, DATE_ADD(v.data_entrada, INTERVAL 1 DAY)), p.data_termino) "
+          + "WHERE v.data_saida IS NULL "
+          + "  AND (v.id_participante = ? OR (p.id_coordenador = ? AND p.situacao = 'Em andamento' AND p.ativo = TRUE))";
+        String sqlCancelarProjetos =
+            "UPDATE projeto_pesquisa SET situacao = 'Cancelado' "
+          + "WHERE id_coordenador = ? AND situacao = 'Em andamento' AND ativo = TRUE";
+
+        try (Connection con = DatabaseConnection.getConnection()) {
+            con.setAutoCommit(false);
+            try (PreparedStatement psPart = con.prepareStatement(sqlInativar);
+                 PreparedStatement psVinc = con.prepareStatement(sqlEncerrarVinculos);
+                 PreparedStatement psProj = con.prepareStatement(sqlCancelarProjetos)) {
+
+                psPart.setInt(1, idParticipante);
+                if (psPart.executeUpdate() == 0) {
+                    throw new IllegalArgumentException("Participante não encontrado ou já encerrado.");
+                }
+
+                psVinc.setDate(1, Date.valueOf(dataEncerramento));
+                psVinc.setInt(2, idParticipante);
+                psVinc.setInt(3, idParticipante);
+                psVinc.executeUpdate();
+
+                psProj.setInt(1, idParticipante);
+                psProj.executeUpdate();
+
+                con.commit();
+            } catch (SQLException | RuntimeException e) {
+                con.rollback();
+                throw e;
+            } finally {
+                con.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "Erro ao encerrar participante.");
+        }
+    }
+
+    /** Reativa um participante previamente encerrado (RF-24). */
+    public void reativar(int idParticipante) {
+        String sql = "UPDATE participante SET ativo = TRUE WHERE id_participante = ?";
         try (Connection con = DatabaseConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idParticipante);
             if (ps.executeUpdate() == 0) throw new IllegalArgumentException("Participante não encontrado.");
         } catch (SQLException e) {
-            throw ErrosBanco.traduzir(e, "Erro ao inativar participante.");
+            throw ErrosBanco.traduzir(e, "Erro ao reativar participante.");
         }
     }
 

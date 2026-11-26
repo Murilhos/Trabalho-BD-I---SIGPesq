@@ -267,8 +267,8 @@ const PAGINAS = {
     vazio: 'Nenhum projeto cadastrado.',
     filtros: [{ chave: 'situacao', rotulo: 'Todas as situações', opcoes: fixo('Em andamento', 'Concluido', 'Cancelado'), local: true }],
     colunas: [
-      ['Código', (p) => h('b', {}, p.codigo)],
-      ['Título', (p) => duasLinhas(p.titulo, p.descricao)],
+      ['Código', (p) => h('button', { className: 'clicavel', onclick: () => verProjeto(p) }, h('b', {}, p.codigo))],
+      ['Título', (p) => h('button', { className: 'clicavel', onclick: () => verProjeto(p) }, duasLinhas(p.titulo, p.descricao))],
       ['Coordenador', (p) => p.nomeCoordenador],
       ['Situação', (p) => selo(p.situacao)],
       ['Período', (p) => `${data(p.dataInicio)} a ${data(p.dataTermino)}`],
@@ -292,16 +292,7 @@ const PAGINAS = {
     botaoNovo: '+ Novo participante',
     titulo: 'Participantes',
     subtitulo: 'Docentes, discentes e técnicos-administrativos da universidade.',
-    url: '/api/participantes',
-    vazio: 'Nenhum participante cadastrado.',
-    filtros: [{ chave: 'tipo', rotulo: 'Todos os tipos', opcoes: fixo('Docente', 'Discente', 'Tecnico'), local: true }],
-    colunas: [
-      ['Nome', (p) => h('b', {}, p.nome)],
-      ['Tipo', (p) => selo(p.tipo)],
-      ['CPF', (p) => p.cpf],
-      ['E-mail institucional', (p) => p.emailInstitucional],
-    ],
-    acoes: (p) => [h('button', { className: 'link perigo', onclick: () => inativarParticipante(p) }, 'Inativar')],
+    render: renderParticipantes,
     novo: {
       titulo: 'Cadastrar participante', botao: 'Salvar participante', url: '/api/participantes', sucesso: 'Participante cadastrado.',
       campos: [
@@ -494,17 +485,155 @@ function encerrarVinculo(v) {
   });
 }
 
-function inativarParticipante(p) {
+let abaParticipantes = 'ativos';
+
+async function renderParticipantes(conteudo) {
+  const ehAtivos = abaParticipantes === 'ativos';
+  const abas = h('div', { className: 'abas' },
+    h('button', {
+      type: 'button', className: `aba ${ehAtivos ? 'ativa' : ''}`,
+      onclick: () => { abaParticipantes = 'ativos'; mostrarPagina(); },
+    }, 'Ativos'),
+    h('button', {
+      type: 'button', className: `aba ${!ehAtivos ? 'ativa' : ''}`,
+      onclick: () => { abaParticipantes = 'inativos'; mostrarPagina(); },
+    }, 'Inativos'),
+  );
+
+  const areaLista = h('div');
+  conteudo.replaceChildren(abas, areaLista);
+
+  const colunas = [
+    ['Nome', (p) => h('button', { className: 'clicavel', onclick: () => verParticipante(p) }, h('b', {}, p.nome))],
+    ['Tipo', (p) => selo(p.tipo)],
+    ['CPF', (p) => p.cpf],
+    ['E-mail institucional', (p) => p.emailInstitucional],
+  ];
+  if (!ehAtivos) {
+    colunas.push(['Encerramento das participações', (p) => (p.dataEncerramento ? data(p.dataEncerramento) : ' - ')]);
+  }
+
+  await renderLista({
+    url: `/api/participantes?ativo=${ehAtivos}`,
+    vazio: ehAtivos ? 'Nenhum participante ativo.' : 'Nenhum participante inativo.',
+    filtros: [{ chave: 'tipo', rotulo: 'Todos os tipos', opcoes: fixo('Docente', 'Discente', 'Tecnico'), local: true }],
+    colunas,
+    acoes: (p) => (ehAtivos
+      ? [h('button', { className: 'link perigo', onclick: () => encerrarParticipante(p) }, 'Encerrar')]
+      : [h('button', { className: 'link', onclick: () => reativarParticipante(p) }, 'Reativar')]),
+  }, areaLista);
+}
+
+function encerrarParticipante(p) {
+  const avisoCoord = p.tipo === 'Docente'
+    ? ' Se este docente for coordenador de projetos em andamento, esses projetos serão cancelados automaticamente.'
+    : '';
   abrirFormulario({
-    titulo: `Inativar ${p.nome}?`, botao: 'Inativar', url: '/api/participantes/inativar', sucesso: 'Participante inativado.',
+    titulo: `Encerrar ${p.nome}?`, botao: 'Encerrar', url: '/api/participantes/inativar',
+    sucesso: 'Participante encerrado.',
+    campos: [
+      { nome: 'idParticipante', rotulo: 'Participante', valor: p.idParticipante, numero: true },
+      {
+        nome: 'dataSaida', rotulo: 'Data de encerramento das participações', tipo: 'date',
+        obrigatorio: true, valor: hoje(),
+        dica: `Encerra todos os vínculos ativos do participante.${avisoCoord}`,
+      },
+    ],
+    aoAbrir: (f) => { f.elements.idParticipante.closest('label').hidden = true; },
+  });
+}
+
+function reativarParticipante(p) {
+  abrirFormulario({
+    titulo: `Reativar ${p.nome}?`, botao: 'Reativar', url: '/api/participantes/reativar',
+    sucesso: 'Participante reativado.',
     campos: [{ nome: 'idParticipante', rotulo: 'Participante', valor: p.idParticipante, numero: true }],
     aoAbrir: (f) => {
       const label = f.elements.idParticipante.closest('label');
       label.hidden = true;
       label.after(h('p', {},
-        'O cadastro deixa de aparecer nas listagens, mas o histórico de vínculos e autorias é mantido.'));
+        'O participante voltará para a aba Ativos e poderá ser vinculado a novos projetos (o histórico anterior é mantido).'));
     },
   });
+}
+
+// =====================================================================
+// Modais de Detalhes (Participante e Projeto)
+// =====================================================================
+const dlgDetalhe = $('#dlg-detalhe');
+$('#fechar-detalhe').onclick = () => dlgDetalhe.close();
+
+async function verParticipante(p) {
+  $('#detalhe-titulo').textContent = p.nome;
+  $('#detalhe-subtitulo').textContent = `${rotulo(p.tipo)} · ${p.emailInstitucional}`;
+  const corpo = $('#detalhe-corpo');
+  corpo.replaceChildren(h('div', { className: 'vazio' }, 'Carregando projetos...'));
+  dlgDetalhe.showModal();
+
+  try {
+    const projetos = await api(`/api/participantes/projetos?id=${p.idParticipante}`);
+    const emAndamento = projetos.filter((x) => !x.dataSaida && x.situacao === 'Em andamento');
+    const historico = projetos.filter((x) => x.dataSaida || x.situacao !== 'Em andamento');
+
+    const tabelaProjetos = (itens, vazioTexto) => {
+      if (!itens.length) return h('div', { className: 'vazio' }, vazioTexto);
+      return h('div', { className: 'tabela' }, h('table', {},
+        h('thead', {}, h('tr', {},
+          h('th', {}, 'Projeto'), h('th', {}, 'Função'), h('th', {}, 'Situação'), h('th', {}, 'Período'))),
+        h('tbody', {}, itens.map((x) => h('tr', {},
+          h('td', {}, duasLinhas(x.codigo, x.titulo)),
+          h('td', {}, x.funcao),
+          h('td', {}, selo(x.situacao)),
+          h('td', {}, `${data(x.dataEntrada)} a ${x.dataSaida ? data(x.dataSaida) : 'Atual'}`)))),
+      ));
+    };
+
+    corpo.replaceChildren(
+      h('div', { className: 'detalhe-secao' },
+        h('h4', {}, `Projetos em andamento (${emAndamento.length})`),
+        tabelaProjetos(emAndamento, 'Nenhuma participação em andamento no momento.')),
+      h('div', { className: 'detalhe-secao' },
+        h('h4', {}, `Histórico — concluídos ou encerrados (${historico.length})`),
+        tabelaProjetos(historico, 'Nenhum projeto anterior registrado.')),
+    );
+  } catch (e) {
+    corpo.replaceChildren(h('div', { className: 'vazio' }, e.message));
+  }
+}
+
+async function verProjeto(p) {
+  $('#detalhe-titulo').textContent = `${p.codigo} — ${p.titulo}`;
+  $('#detalhe-subtitulo').textContent = `Coordenador: ${p.nomeCoordenador} · ${rotulo(p.situacao)} · ${data(p.dataInicio)} a ${data(p.dataTermino)}`;
+  const corpo = $('#detalhe-corpo');
+  corpo.replaceChildren(h('div', { className: 'vazio' }, 'Carregando equipe...'));
+  dlgDetalhe.showModal();
+
+  try {
+    const vinculos = await api(`/api/vinculos?projeto=${encodeURIComponent(p.codigo)}`);
+    if (!vinculos.length) {
+      corpo.replaceChildren(h('div', { className: 'vazio' }, 'Nenhum participante vinculado a este projeto.'));
+      return;
+    }
+    corpo.replaceChildren(
+      h('div', { className: 'detalhe-secao' },
+        h('h4', {}, `Participantes do projeto (${vinculos.length})`),
+        h('div', { className: 'tabela' }, h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Participante'), h('th', {}, 'Função'), h('th', {}, 'Entrada'), h('th', {}, 'Saída'), h('th', {}, ''))),
+          h('tbody', {}, vinculos.map((v) => h('tr', {},
+            h('td', {}, duasLinhas(v.nomeParticipante, rotulo(v.tipoParticipante))),
+            h('td', {}, v.funcao),
+            h('td', {}, data(v.dataEntrada)),
+            h('td', {}, v.dataSaida ? data(v.dataSaida) : selo('Ativo')),
+            h('td', { className: 'acoes-linha' }, v.dataSaida ? null : h('button', {
+              className: 'link perigo',
+              onclick: () => { dlgDetalhe.close(); encerrarVinculo(v); },
+            }, 'Encerrar'))))),
+        ))),
+    );
+  } catch (e) {
+    corpo.replaceChildren(h('div', { className: 'vazio' }, e.message));
+  }
 }
 
 // =====================================================================
@@ -516,7 +645,8 @@ async function renderLista(pagina, conteudo) {
   const estado = (filtrosAtivos[pagina.url] ||= { busca: '' });
   const parametros = new URLSearchParams();
   for (const f of pagina.filtros || []) if (!f.local && estado[f.chave]) parametros.set(f.chave, estado[f.chave]);
-  const url = parametros.size ? `${pagina.url}?${parametros}` : pagina.url;
+  const sep = pagina.url.includes('?') ? '&' : '?';
+  const url = parametros.size ? `${pagina.url}${sep}${parametros}` : pagina.url;
   let registros = await api(url);
 
   // filtros feitos no navegador (sem ida ao servidor)

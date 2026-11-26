@@ -107,26 +107,42 @@ public class Servidor {
             return Map.of("ok", true);
         }));
 
-        // ---------- Participantes (RF-03) ----------
+        // ---------- Participantes (RF-03, RF-24, RN-20) ----------
         servidor.createContext("/api/docentes", rota(ex ->
             participanteDAO.listarDocentesAtivos().stream()
                 .map(p -> new Opcao(p.getIdParticipante(), p.getNome()))   // sem CPF/e-mail (LGPD)
                 .toList(), null));
         servidor.createContext("/api/participantes", rota(
-            ex -> participanteDAO.listar(),
+            ex -> {
+                String ativo = parametro(ex, "ativo");
+                boolean apenasAtivos = !"false".equals(ativo);             // padrao: somente ativos
+                return participanteDAO.listar(apenasAtivos);
+            },
             ex -> {
                 Participante p = ler(ex, Participante.class);
                 if (p.getNome() != null) p.setNome(p.getNome().trim());
-                if (p.getCpf() != null) p.setCpf(p.getCpf().replaceAll("\\D", ""));   // aceita CPF com pontuacao
+                if (p.getCpf() != null) p.setCpf(p.getCpf().replaceAll("\\D", ""));
                 if (p.getEmailInstitucional() != null) p.setEmailInstitucional(p.getEmailInstitucional().trim().toLowerCase());
                 ValidadorEntidade.validar(p);
                 participanteDAO.inserir(p);
                 return p;
             }));
         servidor.createContext("/api/participantes/inativar", rota(null, ex -> {
-            participanteDAO.inativar(inteiro(ler(ex, JsonObject.class), "idParticipante"));
+            JsonObject corpo = ler(ex, JsonObject.class);
+            String data = texto(corpo, "dataSaida");
+            LocalDate dataEncerramento = data != null ? LocalDate.parse(data) : LocalDate.now();
+            participanteDAO.inativar(inteiro(corpo, "idParticipante"), dataEncerramento);
             return Map.of("ok", true);
         }));
+        servidor.createContext("/api/participantes/reativar", rota(null, ex -> {
+            participanteDAO.reativar(inteiro(ler(ex, JsonObject.class), "idParticipante"));
+            return Map.of("ok", true);
+        }));
+        servidor.createContext("/api/participantes/projetos", rota(ex -> {
+            String id = parametro(ex, "id");
+            if (id == null) throw new IllegalArgumentException("Informe o participante.");
+            return vinculoDAO.listarProjetosDoParticipante(Integer.parseInt(id));
+        }, null));
 
         // ---------- Vinculos (RF-04, RF-06, RF-17) ----------
         servidor.createContext("/api/vinculos", rota(

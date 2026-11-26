@@ -1,9 +1,12 @@
 package br.ufes.sigpesq.model;
 
+import java.time.LocalDate;
+
+import org.hibernate.validator.constraints.br.CPF;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import org.hibernate.validator.constraints.br.CPF;
 
 public class Participante {
 
@@ -23,6 +26,9 @@ public class Participante {
     @NotBlank(message = "O e-mail institucional é obrigatório.")
     @Email(message = "RN-14: Formato de e-mail institucional inválido.")
     private String emailInstitucional;
+
+    // Preenchido apenas nas listagens (MAX(data_saida) em vinculo_participacao)
+    private LocalDate dataEncerramento;
 
     private boolean ativo = true;
 
@@ -47,4 +53,6 @@ public class Participante {
     public void setEmailInstitucional(String emailInstitucional) { this.emailInstitucional = emailInstitucional; }
     public boolean isAtivo() { return ativo; }
     public void setAtivo(boolean ativo) { this.ativo = ativo; }
+    public LocalDate getDataEncerramento() { return dataEncerramento; }
+    public void setDataEncerramento(LocalDate dataEncerramento) { this.dataEncerramento = dataEncerramento; }
 }

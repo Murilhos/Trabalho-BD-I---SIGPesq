@@ -12,7 +12,7 @@
       <div class="logo">SP</div>
       <div>
         <h1>SIGPesq</h1>
-        <small>UFNES · Gestão de pesquisa</small>
+        <small>UFNES · Gestão de Pesquisa</small>
       </div>
     </div>
     <nav id="menu">
@@ -53,6 +53,18 @@
         <button type="submit" class="primario" id="salvar">Salvar</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Modal de detalhes (projetos do participante / equipe do projeto) -->
+  <dialog id="dlg-detalhe" class="modal-largo">
+    <div class="detalhe-topo">
+      <div>
+        <h3 id="detalhe-titulo"></h3>
+        <small id="detalhe-subtitulo"></small>
+      </div>
+      <button type="button" class="secundario" id="fechar-detalhe">Fechar</button>
+    </div>
+    <div id="detalhe-corpo"></div>
   </dialog>
 
   <div id="avisos" aria-live="polite"></div>
