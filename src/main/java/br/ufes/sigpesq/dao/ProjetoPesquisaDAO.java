@@ -75,6 +75,60 @@ public class ProjetoPesquisaDAO {
         }
     }
 
+    /** Edita os dados cadastrais de um projeto de forma independente da situacao (RF-15). */
+    public void atualizar(ProjetoPesquisa p) {
+        String sqlCheckVinculos =
+            "SELECT COUNT(*) FROM vinculo_participacao "
+          + "WHERE codigo_projeto = ? "
+          + "  AND (data_entrada < ? OR data_entrada > ? OR (data_saida IS NOT NULL AND data_saida > ?))";
+        String sqlCheckProducoes =
+            "SELECT COUNT(*) FROM producao_cientifica "
+          + "WHERE codigo_projeto = ? AND ano_publicacao < YEAR(?)";
+        String sql =
+            "UPDATE projeto_pesquisa "
+          + "SET titulo = ?, descricao = ?, data_inicio = ?, data_termino = ?, id_coordenador = ? "
+          + "WHERE codigo = ? AND ativo = TRUE";
+
+        try (Connection con = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = con.prepareStatement(sqlCheckVinculos)) {
+                ps.setString(1, p.getCodigo());
+                ps.setDate(2, Date.valueOf(p.getDataInicio()));
+                ps.setDate(3, Date.valueOf(p.getDataTermino()));
+                ps.setDate(4, Date.valueOf(p.getDataTermino()));
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        throw new IllegalArgumentException(
+                            "RN-17: Existem vínculos de participação fora do novo período de vigência informado.");
+                    }
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement(sqlCheckProducoes)) {
+                ps.setString(1, p.getCodigo());
+                ps.setDate(2, Date.valueOf(p.getDataInicio()));
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        throw new IllegalArgumentException(
+                            "RN-18: Existem produções científicas publicadas antes do novo ano de início do projeto.");
+                    }
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setString(1, p.getTitulo());
+                ps.setString(2, p.getDescricao());
+                ps.setDate(3, Date.valueOf(p.getDataInicio()));
+                ps.setDate(4, Date.valueOf(p.getDataTermino()));
+                ps.setInt(5, p.getIdCoordenador());
+                ps.setString(6, p.getCodigo());
+                if (ps.executeUpdate() == 0) {
+                    throw new IllegalArgumentException("Projeto não encontrado.");
+                }
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "Erro ao atualizar projeto.");
+        }
+    }
+
+
     /** Converte erros do MySQL em mensagens que o usuario entende. */
     private RuntimeException traduzir(SQLException e) {
         if ("45000".equals(e.getSQLState())) {            // SIGNAL dos triggers

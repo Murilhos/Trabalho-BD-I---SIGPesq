@@ -38,6 +38,7 @@ import java.util.HashMap;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.List;
 
 /**
  * Servidor web simples (JDK puro): serve a pasta public/ e a API JSON em /api.
@@ -107,6 +108,18 @@ public class Servidor {
             return Map.of("ok", true);
         }));
 
+        // ---------- Editar Projeto (RF-15) ----------
+        servidor.createContext("/api/projetos/atualizar", rota(null, ex -> {
+            ProjetoPesquisa p = ler(ex, ProjetoPesquisa.class);
+            if (p.getCodigo() != null) p.setCodigo(p.getCodigo().trim());
+            if (p.getTitulo() != null) p.setTitulo(p.getTitulo().trim());
+            if (p.getDescricao() != null) p.setDescricao(p.getDescricao().trim());
+            if (p.getSituacao() == null) p.setSituacao("Em andamento"); // nao altera situacao no UPDATE
+            ValidadorEntidade.validar(p);
+            projetoDAO.atualizar(p);
+            return Map.of("ok", true);
+        }));
+
         // ---------- Participantes (RF-03, RF-24, RN-20) ----------
         servidor.createContext("/api/docentes", rota(ex ->
             participanteDAO.listarDocentesAtivos().stream()
@@ -144,6 +157,20 @@ public class Servidor {
             return vinculoDAO.listarProjetosDoParticipante(Integer.parseInt(id));
         }, null));
 
+        // ---------- Editar Participante (RF-18) ----------
+        servidor.createContext("/api/participantes/atualizar", rota(null, ex -> {
+            Participante p = ler(ex, Participante.class);
+            if (p.getIdParticipante() == null) throw new IllegalArgumentException("Informe o participante.");
+            if (p.getNome() != null) p.setNome(p.getNome().trim());
+            if (p.getEmailInstitucional() != null) p.setEmailInstitucional(p.getEmailInstitucional().trim().toLowerCase());
+            String cpfLimpo = p.getCpf() != null ? p.getCpf().replaceAll("\\D", "") : "";
+            boolean alterarCpf = !cpfLimpo.isEmpty();
+            p.setCpf(alterarCpf ? cpfLimpo : "00000000000"); // so passa na validacao; nao grava se alterarCpf = false
+            ValidadorEntidade.validar(p);
+            participanteDAO.atualizar(p, alterarCpf);
+            return Map.of("ok", true);
+        }));
+
         // ---------- Vinculos (RF-04, RF-06, RF-17) ----------
         servidor.createContext("/api/vinculos", rota(
             ex -> vinculoDAO.listar(parametro(ex, "projeto")),
@@ -176,6 +203,18 @@ public class Servidor {
                 producaoDAO.inserir(pc);
                 return pc;
             }));
+        
+        // ---------- Editar Producao Cientifica (RF-23) ----------
+        servidor.createContext("/api/producoes/atualizar", rota(null, ex -> {
+            ProducaoCientifica pc = ler(ex, ProducaoCientifica.class);
+            if (pc.getIdProducao() == null) throw new IllegalArgumentException("Informe a produção científica.");
+            if (pc.getTitulo() != null) pc.setTitulo(pc.getTitulo().trim());
+            if (pc.getMeioDivulgacao() != null) pc.setMeioDivulgacao(pc.getMeioDivulgacao().trim());
+            pc.setAutores(List.of(1)); // satisfaz @NotEmpty sem alterar a tabela autoria
+            ValidadorEntidade.validar(pc);
+            producaoDAO.atualizar(pc);
+            return Map.of("ok", true);
+        }));
 
         // ---------- Fomento (RF-07, RF-08, RF-09, RF-20, RF-22) ----------
         servidor.createContext("/api/agencias", rota(
@@ -187,6 +226,17 @@ public class Servidor {
                 agenciaDAO.inserir(a);
                 return a;
             }));
+        
+        // ---------- Editar Agencia de Fomento ----------
+        servidor.createContext("/api/agencias/atualizar", rota(null, ex -> {
+            AgenciaFomento a = ler(ex, AgenciaFomento.class);
+            if (a.getIdAgencia() == null) throw new IllegalArgumentException("Informe a agência.");
+            if (a.getSigla() != null) a.setSigla(a.getSigla().trim());
+            if (a.getNome() != null) a.setNome(a.getNome().trim());
+            ValidadorEntidade.validar(a);
+            agenciaDAO.atualizar(a);
+            return Map.of("ok", true);
+        }));
         servidor.createContext("/api/financiamentos", rota(
             ex -> financiamentoDAO.listar(),
             ex -> {
@@ -196,6 +246,17 @@ public class Servidor {
                 financiamentoDAO.inserir(f);
                 return f;
             }));
+        
+        // ---------- Editar Financiamento (RF-19) ----------
+        servidor.createContext("/api/financiamentos/atualizar", rota(null, ex -> {
+            Financiamento f = ler(ex, Financiamento.class);
+            if (f.getIdFinanciamento() == null) throw new IllegalArgumentException("Informe o financiamento.");
+            if (f.getTipoFomento() != null) f.setTipoFomento(f.getTipoFomento().trim());
+            ValidadorEntidade.validar(f);
+            financiamentoDAO.atualizar(f);
+            return Map.of("ok", true);
+        }));
+        
         servidor.createContext("/api/alocacoes", rota(
             ex -> alocacaoDAO.listar(),
             ex -> {

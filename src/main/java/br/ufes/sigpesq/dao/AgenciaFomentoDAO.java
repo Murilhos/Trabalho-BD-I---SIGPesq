@@ -54,4 +54,20 @@ public class AgenciaFomentoDAO {
             throw ErrosBanco.traduzir(e, "Já existe uma agência com essa sigla.");
         }
     }
+
+    /** Edita sigla e nome de uma agencia de fomento. */
+    public void atualizar(AgenciaFomento a) {
+        String sql = "UPDATE agencia_fomento SET sigla = ?, nome = ? WHERE id_agencia = ? AND ativo = TRUE";
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, a.getSigla());
+            ps.setString(2, a.getNome());
+            ps.setInt(3, a.getIdAgencia());
+            if (ps.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Agência não encontrada.");
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "Já existe outra agência cadastrada com esta sigla.");
+        }
+    }
 }

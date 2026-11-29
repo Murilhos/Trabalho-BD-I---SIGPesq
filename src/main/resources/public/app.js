@@ -273,7 +273,10 @@ const PAGINAS = {
       ['Situação', (p) => selo(p.situacao)],
       ['Período', (p) => `${data(p.dataInicio)} a ${data(p.dataTermino)}`],
     ],
-    acoes: (p) => [h('button', { className: 'link', onclick: () => alterarSituacao(p) }, 'Alterar situação')],
+    acoes: (p) => [
+      h('button', { className: 'link', onclick: () => editarProjeto(p) }, 'Editar'),
+      h('button', { className: 'link', onclick: () => alterarSituacao(p) }, 'Alterar situação'),
+    ],
     novo: {
       titulo: 'Cadastrar projeto', botao: 'Salvar projeto', url: '/api/projetos', sucesso: 'Projeto cadastrado.',
       campos: [
@@ -352,6 +355,7 @@ const PAGINAS = {
       ['Autores (em ordem)', (p) => p.nomesAutores || '—'],
       ['Projeto', (p) => duasLinhas(p.codigoProjeto, p.tituloProjeto)],
     ],
+    acoes: (p) => [h('button', { className: 'link', onclick: () => editarProducao(p) }, 'Editar')],
     novo: {
       titulo: 'Registrar produção científica', botao: 'Salvar produção', url: '/api/producoes', sucesso: 'Produção registrada com seus autores.',
       campos: [
@@ -377,6 +381,7 @@ const PAGINAS = {
       ['Financiamentos', (a) => a.qtdFinanciamentos, 'num'],
       ['Total financiado', (a) => dinheiro(a.totalFinanciado), 'num'],
     ],
+    acoes: (a) => [h('button', { className: 'link', onclick: () => editarAgencia(a) }, 'Editar')],
     novo: {
       titulo: 'Cadastrar agência de fomento', botao: 'Salvar agência', url: '/api/agencias', sucesso: 'Agência cadastrada.',
       campos: [
@@ -402,6 +407,7 @@ const PAGINAS = {
         return duasLinhas(dinheiro(f.valorAlocado), `${pct}% · saldo ${dinheiro(f.valorTotal - f.valorAlocado)}`);
       }, 'num'],
     ],
+    acoes: (f) => [h('button', { className: 'link', onclick: () => editarFinanciamento(f) }, 'Editar')],
     novo: {
       titulo: 'Cadastrar financiamento', botao: 'Salvar financiamento', url: '/api/financiamentos', sucesso: 'Financiamento cadastrado.',
       campos: [
@@ -474,6 +480,94 @@ function alterarSituacao(p) {
   });
 }
 
+function editarProjeto(p) {
+  abrirFormulario({
+    titulo: `Editar projeto ${p.codigo}`, botao: 'Salvar alterações', url: '/api/projetos/atualizar',
+    sucesso: 'Projeto atualizado.',
+    campos: [
+      { nome: 'codigo', rotulo: 'Código', valor: p.codigo, obrigatorio: true, max: 20 },
+      { nome: 'titulo', rotulo: 'Título', valor: p.titulo, obrigatorio: true, max: 200 },
+      { nome: 'descricao', rotulo: 'Descrição', tipo: 'textarea', valor: p.descricao, obrigatorio: true },
+      { nome: 'dataInicio', rotulo: 'Data de início', tipo: 'date', valor: p.dataInicio, obrigatorio: true, linha: 'a' },
+      { nome: 'dataTermino', rotulo: 'Data de término', tipo: 'date', valor: p.dataTermino, obrigatorio: true, linha: 'a' },
+      {
+        nome: 'idCoordenador', rotulo: 'Coordenador principal', tipo: 'select',
+        valor: p.idCoordenador, obrigatorio: true, numero: true, opcoes: opDocentes,
+        dica: 'Somente docentes ativos podem coordenar (RN-02).',
+      },
+    ],
+    aoAbrir: (f) => { f.elements.codigo.readOnly = true; },
+  });
+}
+
+function editarParticipante(p) {
+  abrirFormulario({
+    titulo: `Editar ${p.nome}`, botao: 'Salvar alterações', url: '/api/participantes/atualizar',
+    sucesso: 'Participante atualizado.',
+    campos: [
+      { nome: 'idParticipante', rotulo: 'ID', valor: p.idParticipante, numero: true },
+      { nome: 'nome', rotulo: 'Nome completo', valor: p.nome, obrigatorio: true, max: 150 },
+      { nome: 'tipo', rotulo: 'Tipo', tipo: 'select', valor: p.tipo, obrigatorio: true, opcoes: fixo('Docente', 'Discente', 'Tecnico'), linha: 'a' },
+      {
+        nome: 'cpf', rotulo: 'Novo CPF (opcional)', placeholder: 'Deixe vazio para manter o atual',
+        aoDigitar: mascaraCpf, linha: 'a',
+        dica: `Atual: ${p.cpf}. Preencha somente se desejar alterar (LGPD).`,
+      },
+      { nome: 'emailInstitucional', rotulo: 'E-mail institucional', tipo: 'email', valor: p.emailInstitucional, obrigatorio: true, max: 120 },
+    ],
+    aoAbrir: (f) => { f.elements.idParticipante.closest('label').hidden = true; },
+  });
+}
+
+function editarFinanciamento(f) {
+  abrirFormulario({
+    titulo: `Editar financiamento (${f.siglaAgencia})`, botao: 'Salvar alterações', url: '/api/financiamentos/atualizar',
+    sucesso: 'Financiamento atualizado.',
+    campos: [
+      { nome: 'idFinanciamento', rotulo: 'ID', valor: f.idFinanciamento, numero: true },
+      { nome: 'idAgencia', rotulo: 'Agência financiadora', tipo: 'select', valor: f.idAgencia, obrigatorio: true, numero: true, opcoes: opAgencias },
+      { nome: 'tipoFomento', rotulo: 'Tipo de fomento', valor: f.tipoFomento, obrigatorio: true, max: 50, sugestoes: ['Bolsa', 'Auxilio', 'Convenio'] },
+      { nome: 'inicioVigencia', rotulo: 'Início da vigência', tipo: 'date', valor: f.inicioVigencia, obrigatorio: true, linha: 'a' },
+      { nome: 'fimVigencia', rotulo: 'Fim da vigência', tipo: 'date', valor: f.fimVigencia, obrigatorio: true, linha: 'a' },
+      {
+        nome: 'valorTotal', rotulo: 'Valor total (R$)', tipo: 'number',
+        valor: f.valorTotal, obrigatorio: true, numero: true, passo: '0.01', minimo: '0.01',
+        dica: `Já alocado aos projetos: ${dinheiro(f.valorAlocado)} (RN-16).`,
+      },
+    ],
+    aoAbrir: (formEl) => { formEl.elements.idFinanciamento.closest('label').hidden = true; },
+  });
+}
+
+function editarProducao(p) {
+  abrirFormulario({
+    titulo: 'Editar produção científica', botao: 'Salvar alterações', url: '/api/producoes/atualizar',
+    sucesso: 'Produção atualizada.',
+    campos: [
+      { nome: 'idProducao', rotulo: 'ID', valor: p.idProducao, numero: true },
+      { nome: 'codigoProjeto', rotulo: 'Projeto', tipo: 'select', valor: p.codigoProjeto, obrigatorio: true, opcoes: opProjetos },
+      { nome: 'titulo', rotulo: 'Título', valor: p.titulo, obrigatorio: true, max: 200 },
+      { nome: 'idTipoProducao', rotulo: 'Tipo', tipo: 'select', valor: p.idTipoProducao, obrigatorio: true, numero: true, opcoes: opTipos, linha: 'a' },
+      { nome: 'anoPublicacao', rotulo: 'Ano de publicação', tipo: 'number', valor: p.anoPublicacao, obrigatorio: true, numero: true, minimo: 1900, linha: 'a' },
+      { nome: 'meioDivulgacao', rotulo: 'Meio de divulgação', valor: p.meioDivulgacao, obrigatorio: true, max: 150, dica: 'O ano não pode anteceder o início do projeto (RN-18).' },
+    ],
+    aoAbrir: (f) => { f.elements.idProducao.closest('label').hidden = true; },
+  });
+}
+
+function editarAgencia(a) {
+  abrirFormulario({
+    titulo: `Editar agência ${a.sigla}`, botao: 'Salvar alterações', url: '/api/agencias/atualizar',
+    sucesso: 'Agência atualizada.',
+    campos: [
+      { nome: 'idAgencia', rotulo: 'ID', valor: a.idAgencia, numero: true },
+      { nome: 'sigla', rotulo: 'Sigla', valor: a.sigla, obrigatorio: true, max: 20 },
+      { nome: 'nome', rotulo: 'Nome oficial', valor: a.nome, obrigatorio: true, max: 150 },
+    ],
+    aoAbrir: (f) => { f.elements.idAgencia.closest('label').hidden = true; },
+  });
+}
+
 function encerrarVinculo(v) {
   abrirFormulario({
     titulo: 'Encerrar vínculo', botao: 'Encerrar vínculo', url: '/api/vinculos/encerrar', sucesso: 'Vínculo encerrado.',
@@ -519,7 +613,10 @@ async function renderParticipantes(conteudo) {
     filtros: [{ chave: 'tipo', rotulo: 'Todos os tipos', opcoes: fixo('Docente', 'Discente', 'Tecnico'), local: true }],
     colunas,
     acoes: (p) => (ehAtivos
-      ? [h('button', { className: 'link perigo', onclick: () => encerrarParticipante(p) }, 'Encerrar')]
+      ? [
+          h('button', { className: 'link', onclick: () => editarParticipante(p) }, 'Editar'),
+          h('button', { className: 'link perigo', onclick: () => encerrarParticipante(p) }, 'Encerrar'),
+        ]
       : [h('button', { className: 'link', onclick: () => reativarParticipante(p) }, 'Reativar')]),
   }, areaLista);
 }

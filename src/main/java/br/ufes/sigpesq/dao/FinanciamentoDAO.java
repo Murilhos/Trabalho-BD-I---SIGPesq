@@ -2,6 +2,8 @@ package br.ufes.sigpesq.dao;
 
 import br.ufes.sigpesq.config.DatabaseConnection;
 import br.ufes.sigpesq.model.Financiamento;
+
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -64,6 +66,41 @@ public class FinanciamentoDAO {
             }
         } catch (SQLException e) {
             throw ErrosBanco.traduzir(e, "Financiamento duplicado.");
+        }
+    }
+
+    /** Edita os dados de um financiamento (RF-19), garantindo que valor_total nao fique abaixo do ja alocado (RN-16). */
+    public void atualizar(Financiamento f) {
+        String sqlAlocado = "SELECT COALESCE(SUM(valor_destinado), 0) FROM alocacao_financiamento WHERE id_financiamento = ?";
+        String sql = "UPDATE financiamento SET id_agencia = ?, tipo_fomento = ?, inicio_vigencia = ?, "
+                   + "fim_vigencia = ?, valor_total = ? WHERE id_financiamento = ? AND ativo = TRUE";
+
+        try (Connection con = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = con.prepareStatement(sqlAlocado)) {
+                ps.setInt(1, f.getIdFinanciamento());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        BigDecimal alocado = rs.getBigDecimal(1);
+                        if (f.getValorTotal().compareTo(alocado) < 0) {
+                            throw new IllegalArgumentException(
+                                "RN-16: O valor total não pode ser menor que o valor já alocado aos projetos (R$ " + alocado + ").");
+                        }
+                    }
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setInt(1, f.getIdAgencia());
+                ps.setString(2, f.getTipoFomento());
+                ps.setDate(3, Date.valueOf(f.getInicioVigencia()));
+                ps.setDate(4, Date.valueOf(f.getFimVigencia()));
+                ps.setBigDecimal(5, f.getValorTotal());
+                ps.setInt(6, f.getIdFinanciamento());
+                if (ps.executeUpdate() == 0) {
+                    throw new IllegalArgumentException("Financiamento não encontrado.");
+                }
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "Erro ao atualizar financiamento.");
         }
     }
 }

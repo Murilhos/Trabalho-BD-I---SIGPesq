@@ -93,6 +93,44 @@ public class ParticipanteDAO {
         p.setCpf(mascararCpf(p.getCpf()));
     }
 
+    /** Edita os dados cadastrais de um participante (RF-18). Mantem o CPF atual se alterarCpf for false (LGPD). */
+    public void atualizar(Participante p, boolean alterarCpf) {
+        String sqlCheckCoord = "SELECT COUNT(*) FROM projeto_pesquisa WHERE id_coordenador = ? AND ativo = TRUE";
+        String sql = alterarCpf
+            ? "UPDATE participante SET tipo = ?, nome = ?, email_institucional = ?, cpf = ? WHERE id_participante = ?"
+            : "UPDATE participante SET tipo = ?, nome = ?, email_institucional = ? WHERE id_participante = ?";
+
+        try (Connection con = DatabaseConnection.getConnection()) {
+            if (!"Docente".equals(p.getTipo())) {
+                try (PreparedStatement ps = con.prepareStatement(sqlCheckCoord)) {
+                    ps.setInt(1, p.getIdParticipante());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next() && rs.getInt(1) > 0) {
+                            throw new IllegalArgumentException(
+                                "RN-02: Não é possível alterar o tipo pois este participante coordena um ou mais projetos.");
+                        }
+                    }
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setString(1, p.getTipo());
+                ps.setString(2, p.getNome());
+                ps.setString(3, p.getEmailInstitucional());
+                if (alterarCpf) {
+                    ps.setString(4, p.getCpf());
+                    ps.setInt(5, p.getIdParticipante());
+                } else {
+                    ps.setInt(4, p.getIdParticipante());
+                }
+                if (ps.executeUpdate() == 0) {
+                    throw new IllegalArgumentException("Participante não encontrado.");
+                }
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "CPF ou e-mail institucional já cadastrado para outro participante.");
+        }
+    }
+
     /**
      * Encerra o participante em uma unica TRANSACAO ACID (RF-24 / RN-20):
      * 1) Marca participante como inativo (ativo = FALSE);

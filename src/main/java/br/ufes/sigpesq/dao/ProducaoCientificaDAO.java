@@ -120,4 +120,25 @@ public class ProducaoCientificaDAO {
             throw ErrosBanco.traduzir(e, "Autor repetido na mesma produção.");
         }
     }
+
+    /** Edita os dados cadastrais de uma producao cientifica (RF-23). A trigger BEFORE UPDATE valida RN-18. */
+    public void atualizar(ProducaoCientifica pc) {
+        String sql = "UPDATE producao_cientifica "
+                   + "SET codigo_projeto = ?, id_tipo_producao = ?, titulo = ?, ano_publicacao = ?, meio_divulgacao = ? "
+                   + "WHERE id_producao = ?";
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, pc.getCodigoProjeto());
+            ps.setInt(2, pc.getIdTipoProducao());
+            ps.setString(3, pc.getTitulo());
+            ps.setInt(4, pc.getAnoPublicacao());
+            ps.setString(5, pc.getMeioDivulgacao());
+            ps.setInt(6, pc.getIdProducao());
+            if (ps.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Produção científica não encontrada.");
+            }
+        } catch (SQLException e) {
+            throw ErrosBanco.traduzir(e, "Erro ao atualizar produção científica.");
+        }
+    }
 }

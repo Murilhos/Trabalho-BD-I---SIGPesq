@@ -2,7 +2,7 @@ package br.ufes.sigpesq.model;
 
 import java.time.LocalDate;
 
-import org.hibernate.validator.constraints.br.CPF;
+//import org.hibernate.validator.constraints.br.CPF; //Não vamos utilizar CPF válidos
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +20,7 @@ public class Participante {
     private String nome;
 
     @NotBlank(message = "O CPF é obrigatório.")
-    @CPF(message = "RN-09: O CPF informado é inválido.")
+    @Pattern(regexp = "^\\d{11}$", message = "RN-09: O CPF informado é inválido.") //^(?!(\\d)\\1{10})\\d{11}$"
     private String cpf;
 
     @NotBlank(message = "O e-mail institucional é obrigatório.")
